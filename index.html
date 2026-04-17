@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>BookStore — Find Your Next Read</title>
+  <link rel="stylesheet" href="frontend/css/style.css"/>
+</head>
+<body>
+
+<nav class="navbar" id="navbar"></nav>
+
+<section class="hero">
+  <h1>Find Your Next Favourite Book</h1>
+  <p>Thousands of titles — from classics to new releases, delivered to your door.</p>
+  <div class="search-bar">
+    <input type="text" id="hero-search" placeholder="Search by title, author or genre…"/>
+    <button class="btn btn-primary" onclick="doSearch()">Search</button>
+  </div>
+</section>
+
+<main class="container section">
+  <h2 class="mb-2">Featured Books</h2>
+  <div id="featured-books" class="book-grid">
+    <div class="loading-container"><div class="spinner"></div></div>
+  </div>
+
+  <h2 class="mt-3 mb-2">Browse by Genre</h2>
+  <div id="genre-list" style="display:flex;gap:0.75rem;flex-wrap:wrap;"></div>
+</main>
+
+<div id="toast"></div>
+<script src="frontend/js/app.js"></script>
+<script>
+  async function loadFeatured() {
+    try {
+      const data = await apiFetch('/books?limit=8');
+      const grid = document.getElementById('featured-books');
+      if (!data.books.length) {
+        grid.innerHTML = '<p class="empty-state">No books yet. Add some via the API!</p>';
+        return;
+      }
+      grid.innerHTML = data.books.map(book => `
+        <div class="book-card" onclick="window.location='/pages/book-detail.html?id=${book._id}'">
+          <img src="${book.coverImage}" alt="${book.title}" loading="lazy"/>
+          <div class="book-card-body">
+            <div class="star-rating">${renderStars(book.rating.average)} (${book.rating.count})</div>
+            <div class="book-card-title">${book.title}</div>
+            <div class="book-card-author">${book.author}</div>
+            <div class="book-card-price">₹${book.price.toFixed(2)}</div>
+          </div>
+        </div>`).join('');
+    } catch (e) {
+      document.getElementById('featured-books').innerHTML = `<p class="empty-state">Could not load books. Is the server running?</p>`;
+    }
+  }
+
+  async function loadGenres() {
+    try {
+      const genres = await apiFetch('/books/genres');
+      document.getElementById('genre-list').innerHTML = genres.map(g =>
+        `<a href="/pages/books.html?genre=${g}" class="btn btn-outline btn-sm">${g}</a>`
+      ).join('');
+    } catch {}
+  }
+
+  function doSearch() {
+    const q = document.getElementById('hero-search').value.trim();
+    if (q) window.location = `/pages/books.html?search=${encodeURIComponent(q)}`;
+  }
+
+  document.getElementById('hero-search')
+    .addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+
+  loadFeatured();
+  loadGenres();
+</script>
+</body>
+</html>

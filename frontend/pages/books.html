@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Browse Books — BookStore</title>
+  <link rel="stylesheet" href="../frontend/css/style.css"/>
+</head>
+<body>
+<nav class="navbar" id="navbar"></nav>
+
+<main class="container section">
+  <h1 class="mb-2">Browse Books</h1>
+
+  <div class="filter-bar">
+    <input type="text" id="search-input" placeholder="Search…" style="flex:1;min-width:180px;padding:0.5rem 0.9rem;border:1.5px solid var(--border);border-radius:var(--radius);font-size:0.9rem;"/>
+    <select id="genre-filter"><option value="">All genres</option></select>
+    <input type="number" id="min-price" placeholder="Min ₹" style="width:90px;"/>
+    <input type="number" id="max-price" placeholder="Max ₹" style="width:90px;"/>
+    <button class="btn btn-primary btn-sm" onclick="loadBooks(1)">Filter</button>
+    <button class="btn btn-outline btn-sm" onclick="resetFilters()">Clear</button>
+  </div>
+
+  <div id="results-info" class="mb-2" style="color:var(--muted);font-size:0.9rem;"></div>
+  <div id="book-grid" class="book-grid">
+    <div class="loading-container"><div class="spinner"></div></div>
+  </div>
+  <div id="pagination" class="pagination"></div>
+</main>
+
+<div id="toast"></div>
+<script src="../frontend/js/app.js"></script>
+<script>
+  let currentPage = 1;
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('search'))  document.getElementById('search-input').value = params.get('search');
+  if (params.get('genre'))   ;  // set after genres load
+
+  async function loadGenres() {
+    const genres = await apiFetch('/books/genres').catch(() => []);
+    const sel = document.getElementById('genre-filter');
+    genres.forEach(g => {
+      const opt = document.createElement('option');
+      opt.value = g; opt.textContent = g;
+      if (g === params.get('genre')) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  }
+
+  async function loadBooks(page = 1) {
+    currentPage = page;
+    const search   = document.getElementById('search-input').value.trim();
+    const genre    = document.getElementById('genre-filter').value;
+    const minPrice = document.getElementById('min-price').value;
+    const maxPrice = document.getElementById('max-price').value;
+
+    const qp = new URLSearchParams({ page, limit: 12 });
+    if (search)   qp.set('search',   search);
+    if (genre)    qp.set('genre',    genre);
+    if (minPrice) qp.set('minPrice', minPrice);
+    if (maxPrice) qp.set('maxPrice', maxPrice);
+
+    document.getElementById('book-grid').innerHTML = '<div class="loading-container"><div class="spinner"></div></div>';
+
+    try {
+      const data = await apiFetch(`/books?${qp}`);
+      const grid = document.getElementById('book-grid');
+
+      document.getElementById('results-info').textContent =
+        `${data.total} book${data.total !== 1 ? 's' : ''} found`;
+
+      if (!data.books.length) {
+        grid.innerHTML = '<div class="empty-state"><p>No books match your search.</p></div>';
+        document.getElementById('pagination').innerHTML = '';
+        return;
+      }
+
+      grid.innerHTML = data.books.map(book => `
+        <div class="book-card" onclick="window.location='book-detail.html?id=${book._id}'">
+          <img src="${book.coverImage}" alt="${book.title}" loading="lazy"/>
+          <div class="book-card-body">
+            <div class="star-rating">${renderStars(book.rating.average)} (${book.rating.count})</div>
+            <div class="book-card-title">${book.title}</div>
+            <div class="book-card-author">${book.author}</div>
+            <span class="badge badge-primary">${book.genre}</span>
+            <div class="book-card-price mt-1">₹${book.price.toFixed(2)}</div>
+          </div>
+        </div>`).join('');
+
+      renderPagination(data.totalPages);
+    } catch (e) {
+      document.getElementById('book-grid').innerHTML = `<p class="empty-state">${e.message}</p>`;
+    }
+  }
+
+  function renderPagination(total) {
+    const pg = document.getElementById('pagination');
+    if (total <= 1) { pg.innerHTML = ''; return; }
+    pg.innerHTML = Array.from({ length: total }, (_, i) => i + 1)
+      .map(i => `<button class="${i === currentPage ? 'active' : ''}" onclick="loadBooks(${i})">${i}</button>`)
+      .join('');
+  }
+
+  function resetFilters() {
+    document.getElementById('search-input').value = '';
+    document.getElementById('genre-filter').value = '';
+    document.getElementById('min-price').value = '';
+    document.getElementById('max-price').value = '';
+    loadBooks(1);
+  }
+
+  document.getElementById('search-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') loadBooks(1);
+  });
+
+  loadGenres().then(() => loadBooks(1));
+</script>
+</body>
+</html>

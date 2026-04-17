@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Book Detail — BookStore</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<nav class="navbar" id="navbar"></nav>
+
+<main class="container">
+  <div id="book-content">
+    <div class="loading-container"><div class="spinner"></div></div>
+  </div>
+
+  <section id="reviews-section" class="section hidden">
+    <h2 class="mb-2">Customer Reviews</h2>
+    <div id="review-list"></div>
+
+    <div id="review-form-container" class="hidden mt-3">
+      <h3 class="mb-2">Write a Review</h3>
+      <div class="form-group">
+        <label>Rating</label>
+        <select id="review-rating">
+          <option value="5">★★★★★ Excellent</option>
+          <option value="4">★★★★☆ Good</option>
+          <option value="3">★★★☆☆ Average</option>
+          <option value="2">★★☆☆☆ Poor</option>
+          <option value="1">★☆☆☆☆ Terrible</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Comment</label>
+        <textarea id="review-comment" rows="4" placeholder="Share your thoughts about this book…" style="width:100%;padding:0.7rem 1rem;border:1.5px solid var(--border);border-radius:var(--radius);font-family:inherit;font-size:0.95rem;resize:vertical;"></textarea>
+      </div>
+      <button class="btn btn-primary" onclick="submitReview()">Submit Review</button>
+    </div>
+
+    <div id="login-to-review" class="hidden mt-2">
+      <p style="color:var(--muted);">
+        <a href="login.html">Login</a> to leave a review.
+      </p>
+    </div>
+  </section>
+</main>
+
+<div id="toast"></div>
+<script src="../js/app.js"></script>
+<script>
+  const bookId = new URLSearchParams(window.location.search).get('id');
+  let quantity = 1;
+
+  if (!bookId) window.location.href = 'books.html';
+
+  async function loadBook() {
+    try {
+      const book = await apiFetch(`/books/${bookId}`);
+      document.title = `${book.title} — BookStore`;
+
+      document.getElementById('book-content').innerHTML = `
+        <div class="book-detail">
+          <img src="${book.coverImage}" alt="${book.title}"/>
+          <div>
+            <span class="badge badge-primary">${book.genre}</span>
+            <h1 class="mt-1">${book.title}</h1>
+            <p class="author">by ${book.author}</p>
+            <div class="star-rating" style="font-size:1.1rem;">
+              ${renderStars(book.rating.average)} 
+              <span style="color:var(--muted);font-size:0.9rem;">(${book.rating.count} reviews)</span>
+            </div>
+            <div class="price">₹${book.price.toFixed(2)}</div>
+            <p class="description">${book.description}</p>
+            <p style="margin-bottom:1rem;color:var(--muted);font-size:0.9rem;">
+              ${book.stock > 0 
+                ? `<span style="color:var(--success);">✔ In stock</span> (${book.stock} left)` 
+                : '<span style="color:var(--danger);">✖ Out of stock</span>'}
+            </p>
+            <div class="qty-control">
+              <button onclick="changeQty(-1)">−</button>
+              <span id="qty-display">1</span>
+              <button onclick="changeQty(1)">+</button>
+            </div>
+            <button class="btn btn-primary" onclick="addToCart(${JSON.stringify(book).replace(/"/g, '&quot;')})" 
+              ${book.stock === 0 ? 'disabled' : ''}>
+              🛒 Add to Cart
+            </button>
+          </div>
+        </div>`;
+
+      document.getElementById('reviews-section').classList.remove('hidden');
+      if (Auth.isLoggedIn()) {
+        document.getElementById('review-form-container').classList.remove('hidden');
+      } else {
+        document.getElementById('login-to-review').classList.remove('hidden');
+      }
+
+      loadReviews();
+    } catch (e) {
+      document.getElementById('book-content').innerHTML = `<p class="empty-state">${e.message}</p>`;
+    }
+  }
+
+  function changeQty(delta) {
+    quantity = Math.max(1, quantity + delta);
+    document.getElementById('qty-display').textContent = quantity;
+  }
+
+  function addToCart(book) {
+    Cart.add(book, quantity);
+    showToast(`"${book.title}" added to cart!`, 'success');
+  }
+
+  async function loadReviews() {
+    try {
+      const reviews = await apiFetch(`/reviews/${bookId}`);
+      const list = document.getElementById('review-list');
+      if (!reviews.length) {
+        list.innerHTML = '<p style="color:var(--muted);">No reviews yet. Be the first!</p>';
+        return;
+      }
+      list.innerHTML = reviews.map(r => `
+        <div class="review-card">
+          <div class="reviewer">${r.name} <span class="star-rating">${renderStars(r.rating)}</span></div>
+          <div class="review-text">${r.comment}</div>
+          <div style="font-size:0.8rem;color:var(--muted);margin-top:0.4rem;">
+            ${new Date(r.createdAt).toLocaleDateString('en-IN', {day:'numeric',month:'long',year:'numeric'})}
+          </div>
+        </div>`).join('');
+    } catch {}
+  }
+
+  async function submitReview() {
+    const rating  = parseInt(document.getElementById('review-rating').value);
+    const comment = document.getElementById('review-comment').value.trim();
+    const user    = Auth.getUser();
+
+    if (!comment) { showToast('Please write a comment', 'error'); return; }
+
+    try {
+      await apiFetch(`/reviews/${bookId}`, {
+        method: 'POST',
+        body: JSON.stringify({ rating, comment, name: user.name }),
+      });
+      showToast('Review submitted!', 'success');
+      document.getElementById('review-comment').value = '';
+      loadReviews();
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  }
+
+  loadBook();
+</script>
+</body>
+</html>

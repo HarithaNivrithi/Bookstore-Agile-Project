@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Your Cart — BookStore</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<nav class="navbar" id="navbar"></nav>
+
+<div class="cart-container">
+  <h1 class="mb-2">Your Cart</h1>
+  <div id="cart-items"></div>
+  <div id="cart-summary"></div>
+</div>
+
+<!-- Checkout Modal -->
+<div id="checkout-modal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:200;display:flex;align-items:center;justify-content:center;">
+  <div style="background:var(--card-bg);border-radius:var(--radius);padding:2rem;width:90%;max-width:480px;box-shadow:0 8px 40px rgba(0,0,0,0.18);">
+    <h2 class="mb-2">Shipping Address</h2>
+    <div class="form-group"><label>Street</label><input type="text" id="street" placeholder="123 MG Road"/></div>
+    <div class="form-group"><label>City</label><input type="text" id="city" placeholder="Bengaluru"/></div>
+    <div class="form-group"><label>State</label><input type="text" id="state" placeholder="Karnataka"/></div>
+    <div class="form-group"><label>Pincode</label><input type="text" id="pincode" placeholder="560001"/></div>
+    <div style="display:flex;gap:1rem;margin-top:1rem;">
+      <button class="btn btn-outline" onclick="closeCheckout()">Cancel</button>
+      <button class="btn btn-primary" onclick="placeOrder()">Place Order</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="../js/app.js"></script>
+<script>
+  function renderCart() {
+    const items = Cart.get();
+    const container = document.getElementById('cart-items');
+    const summary   = document.getElementById('cart-summary');
+
+    if (!items.length) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <p style="font-size:3rem;">🛒</p>
+          <p>Your cart is empty.</p>
+          <a href="books.html" class="btn btn-primary mt-2">Browse Books</a>
+        </div>`;
+      summary.innerHTML = '';
+      return;
+    }
+
+    container.innerHTML = items.map(item => `
+      <div class="cart-item">
+        <img src="${item.coverImage}" alt="${item.title}"/>
+        <div>
+          <div class="cart-item-title">${item.title}</div>
+          <div class="cart-item-price">₹${item.price.toFixed(2)} each</div>
+          <div class="qty-control mt-1">
+            <button onclick="updateQty('${item.bookId}', ${item.quantity - 1})">−</button>
+            <span>${item.quantity}</span>
+            <button onclick="updateQty('${item.bookId}', ${item.quantity + 1})">+</button>
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-weight:700;font-size:1.05rem;">₹${(item.price * item.quantity).toFixed(2)}</div>
+          <button class="btn btn-danger btn-sm mt-1" onclick="removeItem('${item.bookId}')">Remove</button>
+        </div>
+      </div>`).join('');
+
+    const total = Cart.total();
+    summary.innerHTML = `
+      <div class="cart-summary">
+        <div class="total">Total: ₹${total.toFixed(2)}</div>
+        ${Auth.isLoggedIn()
+          ? '<button class="btn btn-primary" onclick="openCheckout()">Proceed to Checkout →</button>'
+          : '<p style="color:var(--muted);">Please <a href="login.html">login</a> to checkout.</p>'}
+      </div>`;
+  }
+
+  function updateQty(bookId, qty) {
+    if (qty < 1) { removeItem(bookId); return; }
+    Cart.updateQty(bookId, qty);
+    renderCart();
+  }
+
+  function removeItem(bookId) {
+    Cart.remove(bookId);
+    showToast('Item removed', '');
+    renderCart();
+  }
+
+  function openCheckout()  { document.getElementById('checkout-modal').style.display = 'flex'; }
+  function closeCheckout() { document.getElementById('checkout-modal').style.display = 'none'; }
+
+  async function placeOrder() {
+    const street  = document.getElementById('street').value.trim();
+    const city    = document.getElementById('city').value.trim();
+    const state   = document.getElementById('state').value.trim();
+    const pincode = document.getElementById('pincode').value.trim();
+
+    if (!street || !city || !state || !pincode) {
+      showToast('Please fill in all address fields', 'error'); return;
+    }
+
+    const items = Cart.get().map(i => ({ book: i.bookId, quantity: i.quantity }));
+
+    try {
+      await apiFetch('/orders', {
+        method: 'POST',
+        body: JSON.stringify({ items, shippingAddress: { street, city, state, pincode } }),
+      });
+      Cart.clear();
+      closeCheckout();
+      showToast('Order placed successfully! 🎉', 'success');
+      setTimeout(() => window.location.href = 'orders.html', 1200);
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  }
+
+  renderCart();
+</script>
+</body>
+</html>

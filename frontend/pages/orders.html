@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>My Orders — BookStore</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<nav class="navbar" id="navbar"></nav>
+
+<main class="container section">
+  <h1 class="mb-2">My Orders</h1>
+  <div id="orders-list">
+    <div class="loading-container"><div class="spinner"></div></div>
+  </div>
+</main>
+
+<div id="toast"></div>
+<script src="../js/app.js"></script>
+<script>
+  if (!Auth.isLoggedIn()) window.location.href = 'login.html';
+
+  const STATUS_COLORS = {
+    pending:   'badge-warning',
+    confirmed: 'badge-primary',
+    shipped:   'badge-primary',
+    delivered: 'badge-success',
+    cancelled: '',
+  };
+
+  async function loadOrders() {
+    try {
+      const orders = await apiFetch('/orders/my');
+      const container = document.getElementById('orders-list');
+
+      if (!orders.length) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <p style="font-size:3rem;">📦</p>
+            <p>You haven't placed any orders yet.</p>
+            <a href="books.html" class="btn btn-primary mt-2">Start Shopping</a>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = orders.map(order => `
+        <div style="background:var(--card-bg);border-radius:var(--radius);box-shadow:var(--shadow);padding:1.5rem;margin-bottom:1.25rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:0.5rem;">
+            <div>
+              <strong>Order #${order._id.slice(-8).toUpperCase()}</strong>
+              <span style="color:var(--muted);font-size:0.85rem;margin-left:0.75rem;">
+                ${new Date(order.createdAt).toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'})}
+              </span>
+            </div>
+            <span class="badge ${STATUS_COLORS[order.status] || 'badge-primary'}">${order.status.toUpperCase()}</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:0.6rem;">
+            ${order.items.map(item => `
+              <div style="display:flex;align-items:center;gap:1rem;">
+                <img src="${item.book?.coverImage || ''}" alt="${item.title}" style="width:48px;height:64px;object-fit:cover;border-radius:4px;"/>
+                <div style="flex:1;">
+                  <div style="font-weight:600;">${item.title}</div>
+                  <div style="color:var(--muted);font-size:0.85rem;">Qty: ${item.quantity} × ₹${item.price.toFixed(2)}</div>
+                </div>
+                <div style="font-weight:700;">₹${(item.price * item.quantity).toFixed(2)}</div>
+              </div>`).join('')}
+          </div>
+          <div style="border-top:1px solid var(--border);margin-top:1rem;padding-top:1rem;display:flex;justify-content:space-between;align-items:center;">
+            <div style="color:var(--muted);font-size:0.85rem;">
+              📍 ${order.shippingAddress.street}, ${order.shippingAddress.city}, ${order.shippingAddress.state} — ${order.shippingAddress.pincode}
+            </div>
+            <div style="font-size:1.1rem;font-weight:700;color:var(--primary);">Total: ₹${order.totalPrice.toFixed(2)}</div>
+          </div>
+        </div>`).join('');
+    } catch (e) {
+      document.getElementById('orders-list').innerHTML = `<p class="empty-state">${e.message}</p>`;
+    }
+  }
+
+  loadOrders();
+</script>
+</body>
+</html>
